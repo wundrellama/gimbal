@@ -514,6 +514,19 @@ end
 hl.bind("switch:on:" .. SWITCH_DEV, on_switch(true), { locked = true })
 hl.bind("switch:off:" .. SWITCH_DEV, on_switch(false), { locked = true })
 
+-- Omarchy's keybindings menu (omarchy-menu-keybindings, run by the Omarchy
+-- menu on open) executes ~/.config/hypr/hyprland.lua in a standalone `lua`
+-- with a stub `hl` to list binds. Everything above only defines functions and
+-- binds, which the stub records harmlessly; everything below has real side
+-- effects. Without this guard the scan's seed wrote "laptop" to the live mode
+-- file and the plugin tore down the knobs and the keyboard mid-fold. The stub's
+-- hl.get_config always returns nil; Hyprland's returns the option's value.
+local function live_hyprland()
+    local ok, v = pcall(function() return hl.get_config("input.follow_mouse") end)
+    return ok and v ~= nil
+end
+if not live_hyprland() then return M end
+
 S.timer = hl.timer(tick, { timeout = POLL_MS, type = "repeat" })
 
 -- Decide first, publish once. Writing "laptop" and then "tablet" ten
