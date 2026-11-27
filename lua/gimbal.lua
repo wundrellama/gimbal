@@ -382,7 +382,7 @@ local function resync()
     -- a switch edge the last answer has been discarded on purpose and the next
     -- is still in flight, and letting the angle decide in that gap re-entered
     -- tablet mode for five seconds on a lid laid flat past 180 degrees.
-    if folded == nil and not S.fold_dev then
+    if folded == nil and not S.fold_dev and not S.switch_seen then
         local angle = lid_angle()
         if angle then
             if S.tablet and angle < LAPTOP_ANGLE then
@@ -501,8 +501,18 @@ hl.bind("SUPER + B", function()
         "omarchy-shell shell call io.github.mechanicsunlocked.gimbal toggle ''"))
 end, { description = "Toggle the on-screen keyboard" })
 
-hl.bind("switch:on:" .. SWITCH_DEV, enter_tablet, { locked = true })
-hl.bind("switch:off:" .. SWITCH_DEV, leave_tablet, { locked = true })
+-- An edge from Hyprland proves the switch exists even when fw12-foldstate
+-- cannot read its level (the event node is root:input 0660 and the user may
+-- not be in `input`). Without this, resync() fell back to the hinge angle on
+-- every tick and threw the machine back into laptop mode seconds after a fold.
+local function on_switch(folded)
+    return function()
+        S.switch_seen = true
+        if folded then enter_tablet() else leave_tablet() end
+    end
+end
+hl.bind("switch:on:" .. SWITCH_DEV, on_switch(true), { locked = true })
+hl.bind("switch:off:" .. SWITCH_DEV, on_switch(false), { locked = true })
 
 S.timer = hl.timer(tick, { timeout = POLL_MS, type = "repeat" })
 
