@@ -118,6 +118,23 @@ local function write_mode(mode)
     f:close()
 end
 
+-- Keep Omarchy's bar on the edge it had before the fold.
+--
+-- Omarchy's bar starts an edge move on a 200 ms press-and-hold anywhere in its
+-- middle, and picks the new edge from where the press ends. A finger resting
+-- on the bar in tablet mode does exactly that, and with the panel rotated the
+-- bar lands on a side edge and is saved to shell.json for good (seen twice on
+-- a Framework 12 with Omarchy 4.6.0rc1). The bar is snapshotted on fold and put
+-- back on unfold if it moved; a deliberate move made while folded is undone
+-- too, which is the price of not being able to block the gesture from here.
+-- shell.json is rewritten in place (same inode) so the shell's watcher fires.
+local BARPOS_SAVE = [[s="${XDG_RUNTIME_DIR:-/tmp}/gimbal-barpos"; f="$HOME/.config/omarchy/shell.json"; [ -s "$s" ] || jq -r '.bar.position // "top"' "$f" > "$s" 2>/dev/null || rm -f "$s"]]
+local BARPOS_RESTORE = [[s="${XDG_RUNTIME_DIR:-/tmp}/gimbal-barpos"; f="$HOME/.config/omarchy/shell.json"; if [ -s "$s" ]; then want=$(cat "$s"); cur=$(jq -r '.bar.position // "top"' "$f"); if [ -n "$want" ] && [ "$cur" != "$want" ]; then t=$(mktemp) && jq --arg p "$want" '.bar.position = $p' "$f" > "$t" && [ -s "$t" ] && cat "$t" > "$f"; rm -f "$t"; fi; fi; rm -f "$s"]]
+
+local function barpos(cmd)
+    hl.dispatch(hl.dsp.exec_cmd(cmd))
+end
+
 local function find_iio(attr, want)
     for i = 0, 15 do
         local dir = IIO .. i
@@ -433,6 +450,7 @@ end
 
 function enter_tablet()
     S.tablet = true
+    barpos(BARPOS_SAVE)
     fold_invalidate()
     S.pending, S.pending_n = nil, 0
     write_mode("tablet")
@@ -446,6 +464,7 @@ end
 
 function leave_tablet()
     S.tablet = false
+    barpos(BARPOS_RESTORE)
     S.accel_warned = false
     fold_invalidate()
     S.pending, S.pending_n = nil, 0
